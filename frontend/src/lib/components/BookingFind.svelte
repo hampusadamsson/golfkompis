@@ -343,9 +343,9 @@
 												onclick={() => bookable && (bookTarget = slot)}
 											>
 												<!-- Time -->
-												<span class="w-11 shrink-0 font-mono text-sm tabular-nums"
-													>{formatSlotTime(slot.time)}</span
-												>
+												<span class="w-11 shrink-0 font-mono text-sm tabular-nums">
+													{formatSlotTime(slot.time)}
+												</span>
 
 												<!-- Players + badges -->
 												<span class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
@@ -384,9 +384,9 @@
 															.maxNumberOfSlotBookings}
 													</Badge>
 													{#if slot.price.greenfee !== null}
-														<span class="text-xs text-muted-foreground"
-															>{slot.price.greenfee} kr</span
-														>
+														<span class="text-xs text-muted-foreground">
+															{slot.price.greenfee} kr
+														</span>
 													{/if}
 												</span>
 											</button>
