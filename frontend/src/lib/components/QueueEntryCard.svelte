@@ -119,8 +119,9 @@
 									if (slot.availablity.bookable && !slot.isLocked) bookTarget = slot;
 								}}
 							>
-								<span class="w-11 shrink-0 font-mono tabular-nums">{formatSlotTime(slot.time)}</span
-								>
+								<span class="w-11 shrink-0 font-mono tabular-nums">
+									{formatSlotTime(slot.time)}
+								</span>
 								<span class="flex flex-1 items-center gap-1.5">
 									{#if fc}
 										<span
