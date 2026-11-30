@@ -2,6 +2,7 @@
 FROM node:24-alpine AS frontend-builder
 
 RUN npm install -g pnpm@9
+RUN apk add --no-cache python3 make g++
 
 WORKDIR /app/frontend
 
