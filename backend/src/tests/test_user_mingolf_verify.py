@@ -42,15 +42,17 @@ async def _register_and_login(
 async def test_patch_mingolf_clear_both_null() -> None:
     """Sending both null clears creds without calling MinGolf."""
     with patch("golfkompis.mingolf.MinGolf.login") as mock_login:
-        async with LifespanManager(app):
-            async with AsyncClient(
+        async with (
+            LifespanManager(app),
+            AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
-            ) as client:
-                await _register_and_login(client)
-                r = await client.patch(
-                    "/users/me/mingolf",
-                    json={"mingolf_username": None, "mingolf_password": None},
-                )
+            ) as client,
+        ):
+            await _register_and_login(client)
+            r = await client.patch(
+                "/users/me/mingolf",
+                json={"mingolf_username": None, "mingolf_password": None},
+            )
     assert r.status_code == 200
     mock_login.assert_not_called()
     data = r.json()
@@ -63,18 +65,20 @@ async def test_patch_mingolf_invalid_creds_rejected() -> None:
     with patch(
         "golfkompis.mingolf.MinGolf.login", side_effect=InvalidCredentials("bad")
     ):
-        async with LifespanManager(app):
-            async with AsyncClient(
+        async with (
+            LifespanManager(app),
+            AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
-            ) as client:
-                await _register_and_login(client)
-                r = await client.patch(
-                    "/users/me/mingolf",
-                    json={
-                        "mingolf_username": "123456-789",
-                        "mingolf_password": "wrongpass",
-                    },
-                )
+            ) as client,
+        ):
+            await _register_and_login(client)
+            r = await client.patch(
+                "/users/me/mingolf",
+                json={
+                    "mingolf_username": "123456-789",
+                    "mingolf_password": "wrongpass",
+                },
+            )
     assert r.status_code == 422
     assert r.json()["detail"] == "mingolf_invalid"
 
@@ -97,18 +101,20 @@ async def test_patch_mingolf_partial_rejected() -> None:
 async def test_patch_mingolf_valid_creds_saved() -> None:
     """Valid MinGolf creds are saved and returned in response."""
     with patch("golfkompis.mingolf.MinGolf.login"):  # no exception = success
-        async with LifespanManager(app):
-            async with AsyncClient(
+        async with (
+            LifespanManager(app),
+            AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
-            ) as client:
-                await _register_and_login(client)
-                r = await client.patch(
-                    "/users/me/mingolf",
-                    json={
-                        "mingolf_username": "123456-789",
-                        "mingolf_password": "mypass",
-                    },
-                )
+            ) as client,
+        ):
+            await _register_and_login(client)
+            r = await client.patch(
+                "/users/me/mingolf",
+                json={
+                    "mingolf_username": "123456-789",
+                    "mingolf_password": "mypass",
+                },
+            )
     assert r.status_code == 200
     data = r.json()
     assert data["mingolf_username"] == "123456-789"
