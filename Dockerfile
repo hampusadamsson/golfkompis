@@ -3,6 +3,10 @@ FROM node:24-alpine AS frontend-builder
 
 RUN npm install -g pnpm@9
 
+# better-sqlite3 is built from source here (it is in onlyBuiltDependencies), so the
+# install step needs a native toolchain. python3, make and g++ are all it requires.
+RUN apk add --no-cache python3 make g++
+
 WORKDIR /app/frontend
 
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
