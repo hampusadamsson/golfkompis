@@ -217,8 +217,9 @@
 							<div class="flex flex-col gap-1.5">
 								<Label for="eq-start-{entry.id}">
 									<span class="block text-xs leading-none text-muted-foreground">Starttid</span>
-									<span>Tidigast <span class="text-xs text-muted-foreground">(valfritt)</span></span
-									>
+									<span>
+										Tidigast <span class="text-xs text-muted-foreground">(valfritt)</span>
+									</span>
 								</Label>
 								<input
 									id="eq-start-{entry.id}"
@@ -269,9 +270,9 @@
 							<Button onclick={saveEdit} disabled={editSaving}>
 								{editSaving ? 'Sparar…' : 'Spara'}
 							</Button>
-							<Button variant="ghost" onclick={() => (editingEntry = null)}
-								>Avbryt redigering</Button
-							>
+							<Button variant="ghost" onclick={() => (editingEntry = null)}>
+								Avbryt redigering
+							</Button>
 						</div>
 					</div>
 				{/if}
