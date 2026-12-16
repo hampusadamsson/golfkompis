@@ -50,3 +50,8 @@ updates:
     labels:
       - "dependencies"
       - "docker"
+    ignore:
+      # Python version is pinned by backend/pyproject.toml (requires-python).
+      # Bumping the base image alone leaves uv.lock/resolved wheels stale and
+      # produces images whose .venv symlinks point at a missing interpreter.
+      - dependency-name: "python"

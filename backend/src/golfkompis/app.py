@@ -881,12 +881,37 @@ async def patch_my_mingolf(
 
 _STATIC_DIR = Path(__file__).resolve().parents[2] / "static"
 
+# Explicit media types: FileResponse relies on `mimetypes`, whose table is not
+# guaranteed to know `.webmanifest` inside slim base images.
+_STATIC_MEDIA_TYPES: dict[str, str] = {
+    ".webmanifest": "application/manifest+json",
+    ".json": "application/json",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".txt": "text/plain; charset=utf-8",
+}
+# The manifest must be revalidated so icon/name changes propagate to installed
+# apps; everything else falls back to FileResponse's own cache headers.
+_STATIC_HEADERS: dict[str, dict[str, str]] = {
+    ".webmanifest": {"Cache-Control": "public, max-age=0, must-revalidate"},
+}
+
 if _STATIC_DIR.is_dir():
     app.mount("/_app", StaticFiles(directory=_STATIC_DIR / "_app"), name="_app")
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def spa_fallback(full_path: str) -> FileResponse:
-        candidate = _STATIC_DIR / full_path
-        if candidate.is_file():
-            return FileResponse(candidate)
-        return FileResponse(_STATIC_DIR / "index.html")
+        candidate = (_STATIC_DIR / full_path).resolve()
+        if candidate.is_file() and candidate.is_relative_to(_STATIC_DIR):
+            suffix = candidate.suffix.lower()
+            return FileResponse(
+                candidate,
+                media_type=_STATIC_MEDIA_TYPES.get(suffix),
+                headers=_STATIC_HEADERS.get(suffix),
+            )
+        # Unknown paths with a file extension are missing static assets, not
+        # client-side routes — return 404 so a bad manifest/icon path doesn't
+        # silently serve index.html.
+        if Path(full_path).suffix:
+            raise HTTPException(status_code=404, detail="Not Found")
+        return FileResponse(_STATIC_DIR / "index.html", media_type="text/html")
