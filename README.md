@@ -71,8 +71,11 @@ All settings are read from environment variables (or a `.env` file in the repo r
 | `MINGOLF_USERNAME` | —       | Golf-ID, format `YYMMDD-XXX`. Required for real MinGolf calls. |
 | `MINGOLF_PASSWORD` | —       | MinGolf password.                                              |
 | `MOCK`             | `false` | Set `1` to serve fixture data instead of calling MinGolf.      |
+| `MCP_ENABLED`      | `false` | Set `1` to mount the MCP endpoint at `/mcp/` (see *MCP server*). |
+| `SESSION_TTL_MINUTES` | `30` | How long a cached MinGolf session is reused before re-login.   |
+| `SESSION_CACHE_MAX` | `256`  | Maximum cached MinGolf sessions before the oldest is evicted.   |
 
-> In the web app, per-user MinGolf credentials are stored in the user database (not in env vars). The env vars above are only used by the CLI or for a single-user server deployment.
+> In the web app, per-user MinGolf credentials are stored in the user database (not in env vars). The env vars above are used by the CLI, the MCP server (stdio) and the MCP endpoint (as a fallback when a request carries no `Authorization` header).
 
 ### Test-only mode (`MOCK=1`)
 
@@ -125,11 +128,115 @@ Fixtures are validated against the domain Pydantic models at startup, so stale f
 
 ---
 
-## WebMCP — agent tools
+## MCP server — agent tools
 
-Golfkompis is a [WebMCP](https://developer.chrome.com/docs/ai/webmcp) app: the frontend registers structured tools on `document.modelContext` so AI agents (ChatGPT's in-app browser, or Chrome 149+ with `chrome://flags/#enable-webmcp-testing`) can search tee times, book, cancel and manage tee-time watches directly — no DOM scraping, no guesswork.
+Golfkompis exposes an [MCP](https://modelcontextprotocol.io) server over the same MinGolf client the
+web app uses. It needs **no database, no app account and no queue tables**: every tool call
+authenticates against MinGolf with the credentials of that call and caches the resulting session
+for `SESSION_TTL_MINUTES` (default 30).
 
-Registered tools:
+Registered tools — all **read-only**:
+
+| Tool               | Description                                                                      |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `list_courses`     | Search the bundled Swedish club/course catalogue (`CourseID`)                     |
+| `search_tee_times` | Search available tee times by date + club names, with availability and greenfee   |
+| `get_my_bookings`  | List upcoming bookings of the account                                             |
+| `get_history`      | List played rounds                                                                |
+| `get_profile`      | MinGolf profile, PII trimmed (no email, birth date or session id)                 |
+| `get_friends`      | Friend overview (own list + reverse list)                                         |
+
+**Booking and cancelling are deliberately not exposed as MCP tools.** The agent can search and
+read; the human books. `search_tee_times` resolves free-text club names fuzzily against the
+catalogue (diacritics-insensitive, substring match), preferring exact course matches then 18-hole
+courses.
+
+### Transport 1 — stdio (local, `uvx`)
+
+Credentials come from `MINGOLF_USERNAME` / `MINGOLF_PASSWORD` (env or a `.env` in the cwd).
+
+```json
+{
+  "mcpServers": {
+    "golfkompis": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "golfkompis[mcp] @ git+https://github.com/hampusadamsson/golfkompis@main#subdirectory=backend",
+        "golfkompis-mcp"
+      ],
+      "env": {
+        "MINGOLF_USERNAME": "${MINGOLF_USERNAME}",
+        "MINGOLF_PASSWORD": "${MINGOLF_PASSWORD}"
+      }
+    }
+  }
+}
+```
+
+Notes:
+
+- The package is **not on PyPI** — bare `uvx golfkompis-mcp` will not resolve. Use the
+  `--from "golfkompis[mcp] @ git+…"` form above, and pin a tag (`@golfkompis-v1.0.1`) or a commit
+  sha rather than `main`. `#subdirectory=backend` is required: `pyproject.toml` lives in `backend/`.
+- The `[mcp]` extra is required; without it uv installs the package and then fails with
+  `ModuleNotFoundError: No module named 'fastmcp'` at runtime.
+- `MOCK=1` works here too and serves fixture data without contacting MinGolf.
+
+### Transport 2 — streamable HTTP (deployed)
+
+Mount the endpoint on the FastAPI app by setting `MCP_ENABLED=1`. It is served at `/mcp/` next to
+the SPA and the REST API, and forwards the caller's credentials on every request:
+
+```bash
+MCP_ENABLED=1 uv run uvicorn golfkompis.app:app
+```
+
+Credentials travel in a standard header:
+
+```
+Authorization: Basic base64(<Golf-ID>:<password>)
+```
+
+A client entry looks like this (the `!command` value is evaluated by the MCP client, so the
+password never lands in the config file):
+
+```json
+{
+  "mcpServers": {
+    "golfkompis": {
+      "url": "https://golfkompis.example.com/mcp/",
+      "headers": {
+        "Authorization": "!printf 'Basic %s' \"$(printf '%s:%s' \"$MINGOLF_USERNAME\" \"$MINGOLF_PASSWORD\" | base64)\""
+      }
+    }
+  }
+}
+```
+
+Implementation notes:
+
+- A request without credentials gets **403**, not 401 — a 401 makes MCP clients start an OAuth
+  sign-in flow that can never succeed. Credentials that MinGolf itself rejects surface as a tool
+  error, so the agent sees the message instead of a 500.
+- The endpoint is **stateless**: credentials arrive per request, so there is no session affinity and
+  no cross-request credential leak. It is mounted before the SPA catch-all (`/{full_path:path}`),
+  which would otherwise swallow `/mcp`.
+- `MCP_ENABLED` defaults to `false` — the endpoint is opt-in per deployment.
+- Because each caller supplies their own MinGolf credentials this is **not** a single-user service:
+  anyone with valid MinGolf credentials can use it. Serve it over TLS, and put a rate limit in
+  front of it if it is exposed to the internet.
+- `get_http_headers(include={"authorization"})` is required to read the header — FastMCP strips
+  credential headers by default.
+
+### WebMCP (browser) — separate surface
+
+Separately from the MCP server above, the **frontend** registers
+[WebMCP](https://developer.chrome.com/docs/ai/webmcp) tools on `document.modelContext`, so AI agents
+running inside the page (ChatGPT's in-app browser, Chrome 149+ with
+`chrome://flags/#enable-webmcp-testing`) can act with the logged-in user's session. That surface is
+browser-only and — unlike the MCP server — does include `book_teetime`, `cancel_booking` and the
+queue-watch tools:
 
 | Tool                 | Auth | Description                                                                               |
 | -------------------- | ---- | ----------------------------------------------------------------------------------------- |
@@ -142,16 +249,16 @@ Registered tools:
 | `list_queue_watches` | ✅   | List active watches (`watch_id`)                                                          |
 | `remove_queue_watch` | ✅   | Delete a watch                                                                            |
 
-Implementation notes:
-
-- Tools live in `frontend/src/lib/webmcp.ts` and call the same typed API layer as the UI (`$lib/api`), so agents get exactly the same behavior, auth and error handling as human users.
-- Tool execution runs in the page with the user's session — nothing is exposed cross-origin (`annotations.readOnlyHint` marks read-only tools; mutating tools ask the agent to confirm with the user first).
-- Course names from an agent are fuzzy-resolved against the bundled catalogue (diacritics-insensitive, substring match) before hitting the API.
-- In `MOCK=1` deployments (dev), all tools run on fixture data and `book_teetime`/`cancel_booking` are no-ops — safe for demos. Registration there auto-verifies accounts (no email needed).
-
-Try it: open the app in ChatGPT's in-app browser and ask "find me a tee time at Backa Säteri next Tuesday morning" — the agent calls `list_courses` and `search_tee_times` directly.
+- Tools live in `frontend/src/lib/webmcp.ts` and call the same typed API layer as the UI
+  (`$lib/api`), so agents get the same behavior, auth and error handling as human users.
+- Registration is progressive: it is skipped where `document.modelContext` is unavailable, and
+  mutating tools ask the agent to confirm with the user first.
+- In `MOCK=1` deployments (dev), all tools run on fixture data. Booking and cancelling are
+  stateful there (not no-ops): bookings persist to `MOCK_STATE_PATH` and survive restarts, and
+  registration auto-verifies accounts (no email needed).
 
 ---
+
 
 ## Email
 

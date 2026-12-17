@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from golfkompis import smart_filters
+from golfkompis import mcp_server, smart_filters
 from golfkompis.config import settings
 from golfkompis.course import Courses, load_courses
 from golfkompis.domain import Booking, Course, FriendOverview, Profile, Slot
@@ -153,7 +153,7 @@ class AppState:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+async def _app_lifespan(app: FastAPI) -> AsyncGenerator[None]:
     import golfkompis.queue.models  # noqa: F401  # pyright: ignore[reportUnusedImport]
     from golfkompis.users.db import create_db_and_tables
 
@@ -194,6 +194,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             await worker_task
 
     state.session_cache.close_all()
+    mcp_server.close_session_cache()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    """App lifespan; the MCP endpoint's session manager runs inside it."""
+    if _mcp_endpoint is None:
+        async with _app_lifespan(app):
+            yield
+        return
+    async with _mcp_endpoint.lifespan(app), _app_lifespan(app):
+        yield
 
 
 # ---------------------------------------------------------------------------
@@ -876,6 +888,14 @@ async def patch_my_mingolf(
 
 
 # ---------------------------------------------------------------------------
+# MCP endpoint (streamable HTTP at /mcp/) — mounted before the SPA catch-all
+# below, which would otherwise answer /mcp with index.html. Off unless
+# MCP_ENABLED=1 so the API surface does not grow by accident.
+_mcp_endpoint: mcp_server.McpEndpoint | None = None
+if settings.mcp_enabled:
+    _mcp_endpoint = mcp_server.McpEndpoint(path="/")
+    _mcp_endpoint.mount(app, "/mcp")
+
 # SPA static file serving (no-op in local dev where static/ doesn't exist)
 # ---------------------------------------------------------------------------
 

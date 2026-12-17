@@ -21,7 +21,7 @@ WORKDIR /app
 
 COPY backend/pyproject.toml backend/uv.lock ./
 COPY backend/src ./src
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --extra mcp
 
 # Stage 3: runtime
 FROM python:3.13-slim
