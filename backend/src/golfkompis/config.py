@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     mock_state_path: str = ""
     session_ttl_minutes: int = 30
     session_cache_max: int = 256
+    # MCP endpoint (streamable HTTP at /mcp/). Off by default: the endpoint is
+    # a credential-forwarding proxy and should be opt-in per deployment.
+    mcp_enabled: bool = False
 
     # EMAIL
 

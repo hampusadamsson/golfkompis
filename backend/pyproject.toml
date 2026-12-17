@@ -17,8 +17,14 @@ dependencies = [
   "fastapi-mail>=1.6.3",
 ]
 
+[project.optional-dependencies]
+# `golfkompis-mcp` (the stdio MCP entry point) and the optional /mcp/ route on
+# the HTTP app. Kept optional so the web app does not pay for it.
+mcp = ["fastmcp>=4.2.10"]
+
 [project.scripts]
 golfkompis = "golfkompis.__main__:main"
+golfkompis-mcp = "golfkompis.mcp_server:main"
 
 [dependency-groups]
 dev = [
