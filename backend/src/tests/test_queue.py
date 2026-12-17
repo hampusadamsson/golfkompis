@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -104,12 +105,21 @@ async def _get_user_id(client: httpx.AsyncClient) -> uuid.UUID:
     return uuid.UUID(resp.json()["id"])
 
 
+# Routes and the worker both resolve "today" in Europe/Stockholm, so tests must
+# too — a UTC runner is on a different calendar date during the evening.
+_STOCKHOLM = ZoneInfo("Europe/Stockholm")
+
+
+def _today() -> date:
+    return datetime.now(_STOCKHOLM).date()
+
+
 def _tomorrow() -> str:
-    return (date.today() + timedelta(days=1)).isoformat()
+    return (_today() + timedelta(days=1)).isoformat()
 
 
 def _yesterday() -> str:
-    return (date.today() - timedelta(days=1)).isoformat()
+    return (_today() - timedelta(days=1)).isoformat()
 
 
 async def _seed_entry(
@@ -305,7 +315,7 @@ async def test_worker_tick_match(test_app: Any) -> None:
         await _set_mingolf_creds(c)
         user_id = await _get_user_id(c)
 
-    entry = await _seed_entry(user_id, date.today(), [_REAL_COURSE_ID])
+    entry = await _seed_entry(user_id, _today(), [_REAL_COURSE_ID])
     slot = _make_slot()
     mock_golf = MagicMock()
 
@@ -367,7 +377,7 @@ async def test_worker_tick_expired(test_app: Any) -> None:
         await _register_and_login(c, "worker_expired@test.com", "password1234")
         user_id = await _get_user_id(c)
 
-    yesterday = date.today() - timedelta(days=1)
+    yesterday = _today() - timedelta(days=1)
     entry = await _seed_entry(user_id, yesterday, [_REAL_COURSE_ID])
 
     with (
@@ -421,9 +431,7 @@ async def test_worker_tick_outside_window(test_app: Any) -> None:
         await _set_mingolf_creds(c)
         user_id = await _get_user_id(c)
 
-    entry = await _seed_entry(
-        user_id, date.today() + timedelta(days=2), [_REAL_COURSE_ID]
-    )
+    entry = await _seed_entry(user_id, _today() + timedelta(days=2), [_REAL_COURSE_ID])
 
     login_mock = MagicMock(
         side_effect=AssertionError("login should not be called outside window")
@@ -467,9 +475,7 @@ async def test_worker_tick_no_mingolf_creds(test_app: Any) -> None:
         # No mingolf creds set
         user_id = await _get_user_id(c)
 
-    entry = await _seed_entry(
-        user_id, date.today() + timedelta(days=3), [_REAL_COURSE_ID]
-    )
+    entry = await _seed_entry(user_id, _today() + timedelta(days=3), [_REAL_COURSE_ID])
 
     login_mock = MagicMock(
         side_effect=AssertionError("login should not be called for user without creds")
