@@ -15,7 +15,7 @@ from typing import Annotated, Any
 import requests
 import structlog
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -895,6 +895,16 @@ _mcp_endpoint: mcp_server.McpEndpoint | None = None
 if settings.mcp_enabled:
     _mcp_endpoint = mcp_server.McpEndpoint(path="/")
     _mcp_endpoint.mount(app, "/mcp")
+
+    @app.api_route("/mcp", methods=["GET", "POST", "DELETE"], include_in_schema=False)
+    def mcp_bare_redirect() -> RedirectResponse:
+        """Bare /mcp → /mcp/.
+
+        A Mount only matches its prefix with a trailing sub-path, so the bare
+        path is answered by the SPA catch-all (405, or index.html in prod).
+        307 keeps the method and body, which is what MCP clients need.
+        """
+        return RedirectResponse(url="/mcp/", status_code=307)
 
 # SPA static file serving (no-op in local dev where static/ doesn't exist)
 # ---------------------------------------------------------------------------
