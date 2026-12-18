@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/hampusadamsson/golfkompis/compare/golfkompis-frontend-v0.1.0...golfkompis-frontend-v0.1.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **frontend:** ignore release-please changelog in prettier ([#76](https://github.com/hampusadamsson/golfkompis/issues/76)) ([84fdc32](https://github.com/hampusadamsson/golfkompis/commit/84fdc320979e292e3f3ee6e2c38135168715819f))
+
 ## [0.1.0](https://github.com/hampusadamsson/golfkompis/compare/golfkompis-frontend-v0.0.1...golfkompis-frontend-v0.1.0) (2026-12-17)
 
 
